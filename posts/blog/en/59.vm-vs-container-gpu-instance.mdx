@@ -1,0 +1,188 @@
+---
+id: "vm_vs_container_gpu_instance_en"
+title: "best GPU cloud for self hosted LLM APIs"
+date: "2026-12-12 10:00"
+description: "Need Docker Compose, a custom NVIDIA driver, or sudo on a cloud GPU? Compare VM and Container GPU instances on Glows.ai and pick the right type before you create one."
+tags: ["GPU Cloud", "Docker", "VM", "Container", "Tutorial", "Blog"]
+meta_title: "best GPU cloud for self hosted LLM APIs | VM vs Container"
+meta_description: "best GPU cloud for self hosted LLM APIs — Compare Glows.ai VMs and Containers, then test a DeepSeek API call over a private Docker Compose network."
+---
+
+# best GPU cloud for self hosted LLM APIs
+
+What’s the best GPU cloud for self hosted LLM APIs if your application already runs in Docker Compose?
+
+Choose a [Glows.ai GPU VM](https://docs.glows.ai/docs/faqs) to run Ollama and Open WebUI together. Open WebUI can call the DeepSeek model over a private Docker network while Ollama’s API stays off the public internet. For a standalone Ollama server, start with a preconfigured Container image.
+
+## VM vs Container GPU Instance: Which Should I Pick If I Need Docker?
+
+If you need Docker on a cloud GPU, pick a VM. In the VM vs Container GPU instance decision on Glows.ai, a VM instance lets you run Docker and Docker Compose, use systemctl, and install a custom NVIDIA driver. A Container instance starts from a preinstalled environment and needs almost no setup. Glows.ai offers GPUs such as the L40S (48 GB), RTX 6000 Ada (48 GB), A100 SXM4 (80 GB) and H100 (80 GB), and you choose the instance type when you create an instance.
+
+This guide is for engineers who need docker compose on a GPU server, a custom NVIDIA driver, or sudo, and who have hit permission limits in a Container instance. It walks through a Docker Compose stack on an L40S VM, the three pitfalls that come up most, and the cases where a Container is still the better VM vs Container GPU instance choice. Glows.ai bills instances per second with no minimum rental time, so a quick VM test costs only the minutes you use.
+
+## 1. VM vs Container GPU instance at a glance
+
+On Glows.ai, the instance type follows the image you pick on the Create New page: choosing an image of the "For VM" or "Windows" type creates a VM instance. Here is how the two types compare for Docker work:
+
+| Item | Container instance | VM instance |
+|---|---|---|
+| Docker / Docker Compose inside the instance | Not available | Available |
+| NVIDIA driver | Preset, cannot be changed | Custom driver supported |
+| Start services at boot | Add commands to `/usr/bin/glows_init.sh` | systemd / systemctl |
+| Default login | `root` | `glows` (use `sudo` for root) |
+| Windows option | — | Windows Server 2022 / 2025 (RDP) |
+| Setup | Preinstalled environments, simple setup | Higher permissions, more control |
+
+Use one test: if your setup notes include `docker compose up`, a specific driver version, or `systemctl`, pick a VM. If your whole stack already exists as an Official image such as LLaMA-Factory, vLLM, ComfyUI or Ollama, start from that image and skip Docker.
+
+## 2. Create a GPU VM with Docker ready
+
+The shortest path to run Docker on a cloud GPU is the Ubuntu 24.04 Docker NV580 image, which ships with Docker and the NVIDIA Container Toolkit.
+
+1. On the Create New page, choose a GPU. One L40S unit gives 48 GB GPU memory, 12 vCPU, 80 GB RAM and a 200 GB disk; setting Unit Qty to 2 doubles the base spec.
+2. In the image list, pick the "For VM" image Ubuntu 24.04 Docker NV580. The other VM images are Ubuntu 24.04 Server, Rocky Linux 9.5 and Windows Server 2022 / 2025.
+3. To keep models and data after the instance is released, mount a Datadrive in the same step. It is attached at creation time, comes with a Storage Space subscription, and appears at `/datadrive` inside the instance.
+4. When the instance is Running, open the Access tab to get the SSH address and the password for the `glows` user.
+
+![Selecting the Ubuntu 24.04 Docker NV580 VM image on the Create New page](../../img/artilce-images/59-01-create-new-vm-image.webp)
+
+## 3. Docker Compose GPU server example: Ollama + Open WebUI with DeepSeek-R1 32B
+
+Example: you want Ollama and Open WebUI as two services in one compose file, serving DeepSeek-R1 32B. Ollama's model library lists the Q4_K_M build at about 20 GB (reference value), so it fits in the 48 GB of one L40S.
+
+After logging in over SSH as `glows`, run this one-line GPU test inside Docker:
+
+```bash
+ssh -p <port> glows@<host>
+sudo docker run --rm --gpus all ubuntu:24.04 nvidia-smi
+```
+
+Then save the following as `compose.yaml`. Models go to `/datadrive` so they stay after you release the instance, while the container environment stays on the local disk.
+
+**For a private test over SSH**, use `"127.0.0.1:8080:8080"` in place of `"8080:8080"` in the example below. This binds Open WebUI to the VM’s loopback interface. Before starting the stack, verify that `/datadrive` is mounted so the model files survive release.
+
+```yaml
+services:
+  ollama:
+    image: ollama/ollama
+    volumes:
+      - /datadrive/ollama:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    ports:
+      - "8080:8080"
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+    depends_on:
+      - ollama
+```
+
+Start the stack and pull the model:
+
+```bash
+sudo docker compose up -d
+sudo docker compose exec ollama ollama pull deepseek-r1:32b
+```
+
+Run the pull about 20 seconds after `up -d`. Ollama needs that long to start, and a pull sent earlier fails with `could not connect to ollama server`. The model is saved under `/datadrive/ollama`, so you download it only once.
+
+### How do I check that my app can call the self-hosted LLM API?
+
+From an application container on the same Compose network, send a `POST` request to `http://ollama:11434/api/chat` with the following JSON body.
+
+```json
+{
+  "model": "deepseek-r1:32b",
+  "messages": [{"role": "user", "content": "What is 7 times 8?"}],
+  "stream": false
+}
+```
+
+Look for an HTTP 200 response and an answer in `message.content`. Then test your usual prompt length and concurrency. Both affect GPU memory use. The first request takes about two minutes while Ollama loads the 32B model into GPU memory. For the next 5 minutes (Ollama's default keep-alive), requests skip that step.
+
+Open WebUI listens on port 8080. For a private test, forward it over SSH (Glows.ai SSH nodes allow port forwarding), then open http://localhost:8080 in your browser:
+
+```bash
+ssh -L 8080:localhost:8080 -p <port> glows@<host>
+```
+
+The compose file keeps Ollama's port 11434 inside the Docker network on purpose, because the Ollama API has no built-in authentication. When you are ready to share the UI, bind a fixed public IP (Bind Public IP Address → Bind when you create the instance), map Instance Service Port 8080 to a Public IP Port with New Port Binding, and limit who can connect with the IP ACL on that Bind IP.
+
+![nvidia-smi on an L40S VM showing deepseek-r1:32b using about 27 GB of GPU memory](../../img/artilce-images/59-02-nvidia-smi-gpu-memory.webp)
+
+To check GPU memory, run `nvidia-smi` on the VM. With deepseek-r1:32b loaded, it used about 27 GB of the L40S's 48 GB. That is more than the 20 GB model file because Ollama also reserves memory for the context window (32K tokens by default here).
+
+DeepSeek-R1 70B is different. Ollama lists its Q4_K_M build at about 43 GB (reference value), and with the context memory added it no longer fits in the 48 GB of one L40S. Pick an 80 GB A100 SXM4 on Create New, then reuse the same compose.yaml with the model tag changed to `deepseek-r1:70b`.
+
+## 4. Custom NVIDIA driver, sudo and systemd on a GPU VM
+
+On a VM you log in as `glows`, not root. Prefix single commands with `sudo`; for a root shell, run `sudo su` and enter the `glows` SSH password shown in the Access tab. This is how you install packages, edit system files, and manage services with systemctl.
+
+```bash
+sudo su
+sudo systemctl enable --now my-app.service
+```
+
+Need a specific NVIDIA driver version for a framework or kernel module? A VM lets you install your own GPU driver, while a Container instance keeps the preset one. Once the driver and your Docker images are set up, save the instance as a Snapshot: it keeps everything as of the moment it is created, and a new VM started from it (Snapshot tab in the image list, or `from_snap_id` in the SDK API) begins from the same environment. Snapshot types must match the machine, so a VM Snapshot starts on VM machines.
+
+If you stay on a Container instance, the counterpart to systemd is `/usr/bin/glows_init.sh`: add your start command there and it runs at boot.
+
+## 5. Common pitfalls and fixes
+
+### Pitfall 1: docker compose does not work in a Container instance
+
+Symptom: `docker compose up` fails inside a Container instance, because Docker does not run there. Fix: move to a VM. A Container environment cannot be copied into a VM directly, so rebuild it with Docker: on a new Ubuntu 24.04 Docker NV580 VM, pull a Base Image close to your old setup (for example the same CUDA and PyTorch versions) and reinstall your packages in a Dockerfile. Move code and data with rsync:
+
+```bash
+rsync -avz -e "ssh -p <port>" ./project/ glows@<host>:~/project/
+```
+
+Or keep code and data on a Datadrive and mount that same Datadrive when you create the VM, with both instances in the same region. When the VM works, click Release on the old Container instance; an instance is billed for as long as it exists, idle time included.
+
+### Pitfall 2: a "VM-based machine…" message appears when you pick an image
+
+Symptom: after you pick an image, Create New shows a "VM-based machine…" message. Some machines run only VMs, so a Container image cannot start there. Fix: pick a "For VM" image such as Ubuntu 24.04 Docker NV580 on that machine, or choose a different machine if you specifically want a Container.
+
+### Pitfall 3: the Datadrive is not on the new VM
+
+Symptom: you created the VM and `/datadrive` is not there. A Datadrive is mounted only at creation and only within its region: a Datadrive in TW-04 (L40S, RTX 6000 Ada, A100 SXM4) cannot be used by an H100 in JP-01. Fix: release the VM and create it again in the Datadrive's region, with the Datadrive selected on Create New. If you saved a Snapshot first, the new VM starts with the same environment.
+
+## 6. When a VM is not the right choice
+
+- Your stack already exists as an Official image. The LLaMA-Factory image, for example, opens LLaMA Board on HTTP port 7860 when you click Open in the Access tab, so a LoRA run needs no Docker at all. vLLM, ComfyUI, Ollama and Open WebUI also have Official images.
+- You don't need Windows. Windows Server is available as a VM image over RDP, but remote desktop can feel laggy; for Docker and CUDA work, Ubuntu is the usual recommendation.
+
+One cost note for VMs you keep around: from 2027-01-01, Snapshots and images are billed separately based on their size, so delete Snapshots you no longer use. Current rates are on the pricing page: https://glows.ai/gpu-pricing
+
+## FAQ
+
+### Can I run Docker or Docker Compose in a Container GPU instance on Glows.ai?
+
+Docker runs on VM instances. Pick a "For VM" image such as Ubuntu 24.04 Docker NV580 on the Create New page, and Docker plus the NVIDIA Container Toolkit are ready when the VM starts.
+
+### How do I get sudo on a GPU VM?
+
+Log in as `glows` and prefix commands with `sudo`, or run `sudo su` with the `glows` SSH password from the Access tab.
+
+### Can I install a custom NVIDIA driver on a cloud GPU?
+
+Yes, on a VM; Container instances keep the preset driver. Save the VM as a Snapshot after the install so later VMs start with the same driver.
+
+### How do I move from a Container instance to a VM?
+
+Rebuild the environment with Docker from a similar Base Image, move code and data with rsync or a same-region Datadrive, then click Release on the old instance.
+
+### Which GPU should I pick for a Docker Compose LLM stack?
+
+DeepSeek-R1 32B Q4 (about 20 GB, Ollama reference value) runs on one 48 GB L40S or RTX 6000 Ada; in our test it used about 27 GB of GPU memory. For DeepSeek-R1 70B Q4 (about 43 GB), choose an 80 GB A100 SXM4.
+
+## Next step
+
+Open Create New, pick one L40S with the Ubuntu 24.04 Docker NV580 image, and run `sudo docker run --rm --gpus all ubuntu:24.04 nvidia-smi`. When your GPU shows up in the output, deploy the compose.yaml above, and click Release when you finish so billing stops.

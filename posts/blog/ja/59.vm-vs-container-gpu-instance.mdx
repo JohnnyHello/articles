@@ -1,0 +1,188 @@
+---
+id: "vm_vs_container_gpu_instance_ja"
+title: "セルフホスト LLM API に最適な GPU クラウド"
+date: "2026-12-12 10:00"
+description: "クラウド GPU で Docker Compose、カスタム NVIDIA ドライバー、sudo を使いたい方へ。Glows.ai の VM と Container GPU インスタンスを比較し、作成前に正しいタイプを選びましょう。"
+tags: ["GPUクラウド", "Docker", "VM", "Container", "チュートリアル", "Blog"]
+meta_title: "セルフホスト LLM API に最適な GPU クラウド | VM vs Container"
+meta_description: "セルフホスト LLM API に最適な GPU クラウド — Glows.ai の VM と Container を比較し、プライベートな Docker Compose ネットワークで DeepSeek API の呼び出しを試します。"
+---
+
+# セルフホスト LLM API に最適な GPU クラウド
+
+アプリケーションがすでに Docker Compose で動いているなら、セルフホスト LLM API に最適な GPU クラウドはどれでしょうか。
+
+[Glows.ai の GPU VM](https://docs.glows.ai/docs/faqs) を選び、Ollama と Open WebUI を一緒に動かしましょう。Open WebUI はプライベートな Docker ネットワーク経由で DeepSeek モデルを呼び出せるので、Ollama の API を公開インターネットに出さずに済みます。Ollama サーバーだけを動かすなら、事前設定済みの Container イメージから始めましょう。
+
+## VM vs Container GPU インスタンス：Docker を使うならどちらを選ぶ？
+
+クラウド GPU で Docker を使うなら、VM を選びましょう。Glows.ai の VM vs Container GPU インスタンスの選択では、VM インスタンスなら Docker と Docker Compose の実行、systemctl の利用、カスタム NVIDIA ドライバーのインストールができます。Container インスタンスはプリインストール済みの環境から始まり、ほとんど設定が要りません。Glows.ai は L40S（48 GB）、RTX 6000 Ada（48 GB）、A100 SXM4（80 GB）、H100（80 GB）などを提供しており、インスタンスのタイプは作成時に決まります。
+
+この記事は、GPU サーバーで docker compose を動かしたい、カスタム NVIDIA ドライバーや sudo が必要、あるいは Container インスタンスで権限の制限に当たったエンジニア向けです。L40S の VM で Docker Compose を動かす手順、よくある 3 つの落とし穴、そして Container のほうが適した VM vs Container GPU インスタンスの選択になるケースを紹介します。Glows.ai のインスタンスは秒単位課金で最低利用時間がないため、VM を数分試すだけなら、その数分の料金だけで済みます。
+
+## 1. VM vs Container GPU インスタンスの比較
+
+Glows.ai では、インスタンスのタイプは Create New ページで選ぶイメージで決まります。「For VM」または「Windows」タイプのイメージを選ぶと、VM インスタンスが作成されます。Docker 関連の要件で見た両者の違いは次のとおりです。
+
+| 項目 | Container インスタンス | VM インスタンス |
+|---|---|---|
+| インスタンス内での Docker／Docker Compose | 非対応 | 対応 |
+| NVIDIA ドライバー | プリセット、変更不可 | カスタムドライバーをインストール可能 |
+| 起動時のサービス自動起動 | `/usr/bin/glows_init.sh` にコマンドを追加 | systemd／systemctl |
+| デフォルトのログインユーザー | `root` | `glows`（root が必要なときは `sudo`） |
+| Windows の選択肢 | — | Windows Server 2022／2025（RDP） |
+| セットアップ | プリインストール環境が多く、設定が簡単 | 権限が高く、自由度が大きい |
+
+判断の目安はひとつです。セットアップ手順に `docker compose up`、特定のドライバーバージョン、`systemctl` が含まれるなら VM を選びます。LLaMA-Factory、vLLM、ComfyUI、Ollama など、使いたい環境がそのまま Official イメージとして用意されていれば、そのイメージから始めれば Docker は不要です。
+
+## 2. Docker をすぐ使える GPU VM を作成する
+
+クラウド GPU で Docker を動かすなら、Docker と NVIDIA Container Toolkit が組み込まれた Ubuntu 24.04 Docker NV580 イメージから始めるのが一番手軽です。
+
+1. Create New ページで GPU を選びます。L40S は 1 ユニットあたり GPU メモリ 48 GB、12 vCPU、RAM 80 GB、ディスク 200 GB です。Unit Qty を 2 にすると基本スペックが 2 倍になります。
+2. イメージ一覧で「For VM」イメージの Ubuntu 24.04 Docker NV580 を選びます。ほかの VM イメージには Ubuntu 24.04 Server、Rocky Linux 9.5、Windows Server 2022／2025 があります。
+3. インスタンスを解放した後もモデルやデータを残したい場合は、同じ画面で Datadrive をマウントします。Datadrive はインスタンス作成時にマウントし、Storage Space の契約が必要で、インスタンス内のパスは `/datadrive` です。
+4. インスタンスが Running になったら、Access タブで SSH 接続先と `glows` ユーザーのパスワードを確認します。
+
+![Create New ページで Ubuntu 24.04 Docker NV580 の VM イメージを選択している画面](../../img/artilce-images/59-01-create-new-vm-image.webp)
+
+## 3. Docker Compose GPU サーバーの例：Ollama + Open WebUI で DeepSeek-R1 32B を動かす
+
+例として、1 つの compose ファイルに Ollama と Open WebUI の 2 サービスを定義し、DeepSeek-R1 32B を動かします。Ollama のモデルライブラリでは、Q4_K_M 版は約 20 GB（参考値）なので、L40S の 48 GB に収まります。
+
+`glows` ユーザーで SSH ログインしたら、まず 1 行のコマンドで Docker 内から GPU が見えるかテストします。
+
+```bash
+ssh -p <port> glows@<host>
+sudo docker run --rm --gpus all ubuntu:24.04 nvidia-smi
+```
+
+次に、以下の内容を `compose.yaml` として保存します。モデルは `/datadrive` に置くのでインスタンス解放後も残り、コンテナの環境はローカルディスクに置きます。
+
+**SSH 経由で自分だけで試す場合**は、下の例の `"8080:8080"` を `"127.0.0.1:8080:8080"` に置き換えます。こうすると Open WebUI は VM のループバックインターフェースにだけバインドされます。スタックを起動する前に `/datadrive` がマウントされていることを確認し、解放後もモデルファイルが残るようにします。
+
+```yaml
+services:
+  ollama:
+    image: ollama/ollama
+    volumes:
+      - /datadrive/ollama:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    ports:
+      - "8080:8080"
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+    depends_on:
+      - ollama
+```
+
+サービスを起動し、モデルをダウンロードします。
+
+```bash
+sudo docker compose up -d
+sudo docker compose exec ollama ollama pull deepseek-r1:32b
+```
+
+`up -d` のあと、20 秒ほど待ってから pull します。Ollama の起動にはその程度かかり、早すぎると `could not connect to ollama server` になります。モデルは `/datadrive/ollama` に保存されるので、ダウンロードは 1 回だけです。
+
+### アプリからセルフホストの LLM API を呼び出せるか確認するには？
+
+同じ Compose ネットワーク上のアプリケーションコンテナから、`http://ollama:11434/api/chat` に次の JSON ボディで `POST` リクエストを送ります。
+
+```json
+{
+  "model": "deepseek-r1:32b",
+  "messages": [{"role": "user", "content": "What is 7 times 8?"}],
+  "stream": false
+}
+```
+
+HTTP 200 のレスポンスが返り、`message.content` に回答が入っていることを確認します。次に、普段使うプロンプトの長さと同時実行数でテストします。どちらも GPU メモリの使用量に影響します。最初のリクエストは約 2 分かかります。Ollama が 32B モデルを GPU メモリに読み込むためです。その後 5 分間（Ollama の既定の keep-alive）は、再読み込みなしで応答します。
+
+Open WebUI はポート 8080 で待ち受けます。自分だけで試すなら、SSH でこのポートを転送し（Glows.ai の SSH 接続ノードはポート転送に対応）、ブラウザで http://localhost:8080 を開きます。
+
+```bash
+ssh -L 8080:localhost:8080 -p <port> glows@<host>
+```
+
+この compose ファイルでは、Ollama のポートは Ollama API 自体に認証機能がないため、あえて 11434 を Docker 内部ネットワークにとどめています。UI をほかの人と共有するときは、インスタンス作成時に Bind Public IP Address → Bind で固定パブリック IP を割り当て、New Port Binding で Instance Service Port 8080 を Public IP Port に対応付け、Bind IP の IP ACL で接続元を制限します。
+
+![L40S の VM で nvidia-smi を実行し、deepseek-r1:32b が GPU メモリを約 27 GB 使っている画面](../../img/artilce-images/59-02-nvidia-smi-gpu-memory.webp)
+
+GPU メモリを確認するには、VM で `nvidia-smi` を実行します。deepseek-r1:32b を読み込むと、L40S の 48 GB のうち約 27 GB を使いました。20 GB のモデルファイルより多いのは、Ollama が context（ここでは既定で 32K トークン）用のメモリも確保するためです。
+
+DeepSeek-R1 70B は事情が違います。Ollama では Q4_K_M 版が約 43 GB（参考値）で、context 用のメモリを加えると L40S の 48 GB には収まりません。Create New で 80 GB の A100 SXM4 を選び、同じ compose.yaml のモデルタグを `deepseek-r1:70b` に変えて使います。
+
+## 4. GPU VM でカスタム NVIDIA ドライバー、sudo、systemd を使う
+
+VM のログインユーザーは root ではなく `glows` です。単発のコマンドには `sudo` を付け、root シェルが必要なときは `sudo su` を実行し、Access タブに表示される `glows` の SSH パスワードを入力します。パッケージのインストール、システムファイルの編集、systemctl でのサービス管理はこの方法で行います。
+
+```bash
+sudo su
+sudo systemctl enable --now my-app.service
+```
+
+フレームワークやカーネルモジュールのために特定バージョンの NVIDIA ドライバーが必要ですか？VM なら自分で GPU ドライバーをインストールでき、Container インスタンスはプリセットのドライバーのままです。ドライバーと Docker イメージの準備ができたら、インスタンスを Snapshot として保存しましょう。Snapshot は作成時点の内容をすべて保存し、そこから新しい VM を起動すると（イメージ一覧の Snapshot、または SDK API の `from_snap_id`）同じ環境から始められます。Snapshot のタイプはマシンと一致させる必要があるため、VM の Snapshot は VM マシンで起動します。
+
+Container インスタンスを使い続ける場合、systemd に相当するのは `/usr/bin/glows_init.sh` です。起動コマンドを追加しておけば、起動時に自動で実行されます。
+
+## 5. よくある落とし穴と対処法
+
+### 落とし穴 1：Container インスタンスで docker compose が動かない
+
+症状：Container インスタンス内で `docker compose up` が失敗します。Container インスタンスでは Docker を実行できないためです。対処法：VM に移行します。Container の環境はそのまま VM に移せないので、Docker で再構築します。新しい Ubuntu 24.04 Docker NV580 の VM で、元の環境に近い Base Image（例：同じ CUDA、PyTorch のバージョン）を pull し、Dockerfile でパッケージを入れ直します。コードとデータは rsync で移します。
+
+```bash
+rsync -avz -e "ssh -p <port>" ./project/ glows@<host>:~/project/
+```
+
+または、コードとデータを Datadrive に置き、VM 作成時に同じ Datadrive をマウントします（両インスタンスは同じリージョンにします）。VM で動作したら、古い Container インスタンスで Release を押します。インスタンスは存在する間、アイドル中も課金されます。
+
+### 落とし穴 2：イメージ選択時に「VM-based machine…」と表示される
+
+症状：イメージを選ぶと、Create New ページに「VM-based machine…」というメッセージが表示されます。一部のマシンは VM 専用のため、Container イメージでは起動できません。対処法：そのマシンでは「For VM」イメージ（Ubuntu 24.04 Docker NV580 など）を選ぶか、Container を使いたい場合は別のマシンを選びます。
+
+### 落とし穴 3：新しい VM に Datadrive がない
+
+症状：VM を作成したのに `/datadrive` が見当たりません。Datadrive はインスタンス作成時にしかマウントできず、同じリージョン内でしか使えません。TW-04（L40S、RTX 6000 Ada、A100 SXM4）の Datadrive は、JP-01 の H100 からは使えません。対処法：VM を解放し、Datadrive があるリージョンで、Create New で Datadrive を選んで作り直します。先に Snapshot を保存しておけば、新しい VM は同じ環境から始められます。
+
+## 6. VM が向いていないケース
+
+- 使いたい環境が Official イメージとして用意されている場合。たとえば LLaMA-Factory イメージは、Access タブの HTTP Port 7860 で Open を押すと LLaMA Board が開くので、LoRA の実行に Docker は要りません。vLLM、ComfyUI、Ollama、Open WebUI にも Official イメージがあります。
+- Windows が不要な場合。Windows Server は VM イメージとして用意され、RDP で接続できますが、リモートデスクトップは動作が重く感じることがあります。Docker や CUDA の作業には、一般に Ubuntu をおすすめします。
+
+VM 環境を長く残す場合の費用面の注意点です。2027-01-01 から、Snapshot とイメージは容量に応じて別途課金されるので、使わない Snapshot は削除しましょう。最新の料金は料金ページをご覧ください：https://glows.ai/gpu-pricing
+
+## よくある質問
+
+### Glows.ai の Container GPU インスタンスで Docker や Docker Compose は使えますか？
+
+Docker は VM インスタンスで動かします。Create New ページで「For VM」イメージ（Ubuntu 24.04 Docker NV580 など）を選べば、VM の起動時点で Docker と NVIDIA Container Toolkit が使える状態になっています。
+
+### GPU VM で sudo を使うには？
+
+`glows` ユーザーでログインしてコマンドの前に `sudo` を付けるか、`sudo su` を実行して Access タブにある `glows` の SSH パスワードを入力します。
+
+### クラウド GPU にカスタム NVIDIA ドライバーをインストールできますか？
+
+はい、VM ならインストールできます。Container インスタンスはプリセットのドライバーのままです。インストール後に VM を Snapshot として保存すれば、以降の VM も同じドライバーで起動できます。
+
+### Container インスタンスから VM へ移行するには？
+
+近い Base Image から Docker で環境を再構築し、コードとデータは rsync か同じリージョンの Datadrive で移し、最後に古いインスタンスで Release を押します。
+
+### Docker Compose で LLM を動かすなら、どの GPU を選べばいいですか？
+
+DeepSeek-R1 32B Q4（約 20 GB、Ollama の参考値）は 48 GB の L40S か RTX 6000 Ada 1 枚で動き、実測では GPU メモリを約 27 GB 使いました。DeepSeek-R1 70B Q4（約 43 GB）には、80 GB の A100 SXM4 を選びます。
+
+## 次のステップ
+
+Create New を開き、L40S 1 枚と Ubuntu 24.04 Docker NV580 イメージを選んで、`sudo docker run --rm --gpus all ubuntu:24.04 nvidia-smi` を実行してみましょう。出力に GPU が表示されたら、上の compose.yaml をデプロイできます。使い終わったら Release を押して課金を止めてください。

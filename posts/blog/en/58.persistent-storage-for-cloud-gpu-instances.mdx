@@ -1,0 +1,139 @@
+---
+id: "persistent_storage_for_cloud_gpu_instances_en"
+title: "Team Collaboration: How to Keep Data and Models After Releasing a GPU Instance"
+date: "2026-12-11 10:00"
+description: "Use Datadrive and Snapshot on Glows.ai to keep model weights, datasets, and environments after you release a cloud GPU instance."
+tags: ["Datadrive", "Snapshot", "Persistent Storage", "Cloud GPU", "Blog"]
+meta_title: "best GPU cloud for team collaboration | Shared Storage"
+meta_description: "best GPU cloud for team collaboration — See how Glows.ai Team uses shared Snapshots and Team Datadrive to help a teammate resume work after a GPU is released."
+---
+
+# Team Collaboration: How to Keep Data and Models After Releasing a GPU Instance
+
+What’s the best GPU cloud for team collaboration if you release your GPU tonight and a teammate needs to repeat the experiment tomorrow?
+
+On [Glows.ai Team](https://docs.glows.ai/docs/team), an admin can share a Snapshot of the software environment and keep the model weights and dataset on Team Datadrive. Your teammate can launch a compatible instance in the same region, select the shared Snapshot and mount the same files.
+
+## Persistent Storage for Cloud GPU Instances: How to Keep Data and Models After Release
+
+Persistent storage for cloud GPU instances on Glows.ai comes from two features. Datadrive keeps datasets and model weights after an instance is released. Snapshot saves the whole environment, so a new instance starts from the same setup. In TW-04, you can use them with GPUs such as the L40S (48 GB), RTX 6000 Ada (48 GB) and A100 SXM4 (80 GB). You can release an instance as soon as a job ends and continue later in the same region without downloading anything again.
+
+Releasing an instance is also how you stop its billing. A Glows.ai instance is billed per second, with no minimum rental time, for as long as it exists, and its local disk is cleared when you release it. Persistent storage for cloud GPU instances makes this a simple routine. DeepSeek-R1 70B Q4 is about 43 GB (Ollama reference size). You download it to Datadrive once and reuse it on your next L40S or A100, instead of downloading it every time you start an instance.
+
+## What gets cleared when you release an instance
+
+Clicking Release on the platform stops billing and clears the local disk. Calling `DELETE /instance` through the SDK API also releases the instance. The local disk is 200 GB per unit on the L40S, 100 GB on the RTX 6000 Ada and A100 SXM4, and 500 GB on a single H100. If you set Unit Qty to 2 on the Create New page, an L40S instance gets 400 GB. Before you release, run `df -h` over SSH to see how much of the local disk is in use. That tells you how much you need to move to Datadrive or download.
+
+If you bound a Bind IP, release it too when you no longer need it. A Bind IP is billed from the moment you get it until you release it.
+
+## Datadrive vs. Snapshot: what each one keeps
+
+| | Datadrive | Snapshot |
+|---|---|---|
+| Best for | Datasets, model weights, checkpoints, outputs | Installed packages, Python environment, config files |
+| What it keeps | Files you write to it, through every release | The instance as it was when the Snapshot was created |
+| How to use it | Mount it on the Create New page when creating an instance | Choose it in the Snapshot category of the image list |
+| Sharing | Multiple instances can share one Datadrive; teams use Team Datadrive | Admins can Share to Team |
+| Region | Used within one region | Launch it in the same region |
+
+Rule of thumb: keep the environment on the local disk and save it as a Snapshot. Keep data and models on Datadrive.
+
+## Step 1: Subscribe to Storage Space and mount Datadrive on Create New
+
+Datadrive requires a Storage Space subscription, and you can mount it only when you create an instance. Subscribe on the Storage Space page, then use Modify to give the Datadrive in your region enough quota. On the Create New page, choose your GPU, set Unit Qty and click Mount under Mount Datadrive. In the dialog, select the Datadrive for your region, keep the Read & write permission, then launch. The Mount Path is `/datadrive`.
+
+Plan capacity from your largest files. DeepSeek-R1 32B Q4 is about 20 GB and DeepSeek-R1 70B Q4 is about 43 GB (Ollama reference values). Keeping both takes about 63 GB, before you add datasets and checkpoints.
+
+![Mounting a Datadrive on the Create New page before launching an L40S instance](../../img/artilce-images/58-01-create-new-datadrive.webp)
+
+## Step 2: Send model downloads straight to Datadrive
+
+When the instance is Running, connect over SSH with the details in the Access tab. Point each tool's download folder at the Datadrive mount path. New downloads then go to Datadrive instead of the local disk:
+
+```bash
+# Create New mounts the Datadrive at /datadrive
+export HF_HOME=/datadrive/huggingface   # only if you use Hugging Face tools
+export OLLAMA_MODELS=/datadrive/ollama/models
+df -h /datadrive
+```
+
+`export` only affects your current shell. In the Glows.ai Ollama image, Ollama is started at boot by `/usr/bin/glows_init.sh` and does not read `~/.bashrc`. `HF_HOME` can go in `~/.bashrc` as usual, because Hugging Face tools run from your shell. For Ollama, pick one of two ways:
+
+- **For this session:** stop the Ollama that started at boot and start it again with the new path, as below.
+- **For every boot:** in `/usr/bin/glows_init.sh`, add `export OLLAMA_MODELS=/datadrive/ollama/models` above the `nohup ollama serve` line, then save the instance as a Snapshot (Step 3).
+
+```bash
+pkill -f "ollama serve"
+export OLLAMA_MODELS=/datadrive/ollama/models
+nohup ollama serve > /tmp/ollama.log 2>&1 &
+ollama list   # models on the Datadrive show up here
+```
+
+**If you use another image where Ollama runs as a systemd service**, set `OLLAMA_MODELS` in the service's environment settings and make sure it can write to the mounted folder.
+
+## Step 3: Save your environment as a Snapshot
+
+After you install packages and set environment variables, create a Snapshot: on My Instances, open the menu next to Release on the instance's row and choose Take Snapshot. A Snapshot keeps the instance as it was at that moment, so create a new one after any later change you want to keep. Next time, open the Snapshot category in the image list on the Create New page (next to Official and My Images) and pick your Snapshot. The new instance starts from the same environment.
+
+![Choosing a saved Snapshot in the image list on the Create New page](../../img/artilce-images/58-02-snapshot-image-select.webp)
+
+Launch from the Snapshot in the same region, on a machine of the same type. A VM Snapshot needs a VM machine, and a Container Snapshot needs a Container machine.
+
+## Shared storage between GPU instances and teammates
+
+Multiple instances can share the same Datadrive. For example, two L40S instances in TW-04 can read the same dataset while testing different hyperparameters.
+
+On a Team, Team Datadrive holds shared data within one region. An admin can use Share to Team on a member's Snapshot so everyone starts from the same environment. Under Permissions and Quota, Instance Quota and Snapshot Quota set each member's own limits.
+
+### How can a teammate repeat the run after you release the GPU?
+
+Send the region, instance type, shared Snapshot name and versioned dataset path, such as `/team_data/eval/v2`.
+
+On Glows.ai Team, owners and admins can update files under `/team_data`. Regular members can read them and save their own checkpoints to a writable location such as a mounted personal Datadrive.
+
+## Automate it with the SDK API and Auto Deploy
+
+If you start and stop instances from scripts, first create an SDK Token under Platform Setting. Create instances with `from_snap_id` to boot from your Snapshot. When the instance is Running, read the connection URL from `accesses`. Call `DELETE /instance` to release it when the job finishes.
+
+For inference, Auto Deploy can deploy from a Snapshot. It starts an instance when a request arrives and releases it after the idle time you set, from 3 to 90 minutes (default 5). You can set the maximum number of instances from 1 to 10.
+
+## Common pitfalls and how to fix them
+
+- **You forgot to mount Datadrive.** You can mount Datadrive only when you create an instance. Before releasing, copy the files you need back with `scp` over SSH. Then create a new instance on the Create New page with the Datadrive mounted.
+- **Datadrive and GPU are in different regions.** Datadrive is used within one region. If your Datadrive is in TW-04, choose a GPU offered in TW-04 (L40S, RTX 6000 Ada or A100 SXM4). H100 runs in JP-01, so plan its data separately, for example by downloading to its 500 GB local disk.
+- **Packages are missing after relaunch.** The Snapshot was created before you installed them. Create a new Snapshot after each environment change you want to keep.
+- **The Snapshot doesn't match the machine type.** Use a VM Snapshot on a VM machine and a Container Snapshot on a Container machine. If you need Docker, build the environment on a VM from the start.
+
+## When this setup is not the right fit
+
+- **One-off runs with built-in data.** Suppose you run a quick LoRA test in LLaMA Board with a small model such as Qwen2.5-0.5B-Instruct and the built-in alpaca_en_demo dataset (1,000 rows). There is little to download, so a plain instance with nothing mounted is simpler.
+- **Frequent region changes.** If you switch between an L40S in TW-04 and an H100 in JP-01 every week, your Datadrive stays in its original region. Download the data and models you need to each instance's local disk instead (500 GB on a single H100).
+
+## Which option to choose
+
+- **Large weights you reuse every session** (for example DeepSeek-R1 70B Q4, about 43 GB): Datadrive.
+- **Long environment setup** (many pip packages, custom builds): Snapshot.
+- **Both**: Snapshot for the environment, Datadrive for data and models. This fits training and inference work where you launch instances again and again.
+- **A team sharing data and setups**: Team Datadrive plus Share to Team.
+- **Bursty inference traffic**: Auto Deploy from a Snapshot, with the idle time set between 3 and 90 minutes.
+
+## FAQ
+
+### Does releasing an instance delete my Datadrive files?
+No. Releasing clears the instance's local disk. Files on Datadrive remain, and you can mount them on the next instance you create in the same region.
+
+### Can I mount a Datadrive on an instance that is already running?
+No. You can mount Datadrive only when you create an instance, so mount it on the Create New page. If you forgot, copy your files out and create a new instance with the Datadrive.
+
+### Can several GPU instances use the same Datadrive?
+Yes. Multiple instances in the same region can share one Datadrive, and teams can use Team Datadrive.
+
+### What is the difference between a Snapshot and Datadrive?
+A Snapshot saves the whole environment as it is when you create it. Datadrive holds the data and models you keep writing to. When you need to keep both the environment and the data, use them together.
+
+### How much does persistent storage cost?
+Datadrive requires a Storage Space subscription. See current pricing on the [pricing page](https://glows.ai/gpu-pricing).
+
+## Next step
+
+Subscribe to Storage Space. On the Create New page, launch an L40S in TW-04 with the Ollama 0.32.15 image and a Datadrive mounted. Point Ollama at `/datadrive/ollama/models` as in Step 2, run `ollama pull deepseek-r1:32b` (about 20 GB), and release the instance. Then launch a second L40S in TW-04 with the same Datadrive mounted, either from your Step 3 Snapshot or by restarting Ollama as in Step 2. `ollama list` shows deepseek-r1:32b right away, and `ollama run deepseek-r1:32b` starts without downloading the model again. In our test, the second instance answered its first question in about 40 seconds.

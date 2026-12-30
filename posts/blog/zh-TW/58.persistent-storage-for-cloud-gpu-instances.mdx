@@ -1,0 +1,139 @@
+---
+id: "persistent_storage_for_cloud_gpu_instances_zh_tw"
+title: "團隊協作：釋放 GPU 實例後，如何保留資料與模型？"
+date: "2026-12-11 10:00"
+description: "用 Glows.ai 的 Datadrive 和 Snapshot，在釋放雲端 GPU 實例後保留模型權重、資料集和環境。"
+tags: ["Datadrive", "Snapshot", "持久化儲存", "雲端 GPU", "Blog"]
+meta_title: "最適合團隊協作的 GPU 雲端 | 共用儲存"
+meta_description: "最適合團隊協作的 GPU 雲端 — 看 Glows.ai Team 如何用共享 Snapshot 和 Team Datadrive，讓隊友在 GPU 釋放後接手工作。"
+---
+
+# 團隊協作：釋放 GPU 實例後，如何保留資料與模型？
+
+今晚釋放 GPU、明天隊友要重跑同一個實驗，什麼樣的 GPU 雲端最適合團隊協作？
+
+在 [Glows.ai Team](https://docs.glows.ai/docs/team)，管理員可以共享軟體環境的 Snapshot，並把模型權重和資料集放在 Team Datadrive。隊友在同一區域開一台相容的實例，選取共享的 Snapshot，掛上同一份檔案即可。
+
+## 雲端 GPU 實例持久化儲存：釋放實例後，資料和模型怎麼留下來
+
+Glows.ai 的雲端 GPU 實例持久化儲存靠兩個功能。Datadrive 在實例釋放後保留資料集和模型權重；Snapshot 保存整個環境，讓新實例從同一套設定開始。在 TW-04，兩者可以搭配 L40S（48 GB）、RTX 6000 Ada（48 GB）、A100 SXM4（80 GB）等 GPU 使用。工作一結束就能釋放實例，之後在同一區域接著做，也不用重新下載。
+
+釋放實例也是讓這台實例停止計費的方式。Glows.ai 的實例按秒計費、沒有最低租用時間，只要實例存在就會計費，釋放時本機硬碟會清空。雲端 GPU 實例持久化儲存讓這件事變成固定流程。DeepSeek-R1 70B Q4 約 43 GB（Ollama 參考值），下載一次放進 Datadrive，下一台 L40S 或 A100 就能直接接著用，不用每次開機都重新下載。
+
+## 釋放實例時，哪些檔案會被清掉
+
+在平台上按 Release，就會停止計費並清空本機硬碟；透過 SDK API 呼叫 `DELETE /instance` 也會釋放實例。本機硬碟每單位的容量是：L40S 為 200 GB，RTX 6000 Ada、A100 SXM4 為 100 GB，單張 H100 為 500 GB。在 Create New 頁面把 Unit Qty 設為 2，L40S 實例就有 400 GB。釋放前先透過 SSH 執行 `df -h`，看本機硬碟用了多少，就知道有多少檔案要搬到 Datadrive 或下載回來。
+
+如果有綁定 Bind IP，不用時也一起釋放。Bind IP 從取得到釋放都會計費。
+
+## Datadrive 和 Snapshot：各自保留什麼
+
+| | Datadrive | Snapshot |
+|---|---|---|
+| 適合放 | 資料集、模型權重、checkpoint、輸出結果 | 安裝好的套件、Python 環境、設定檔 |
+| 保留什麼 | 寫進去的檔案，每次釋放後都還在 | 建立 Snapshot 當下的實例內容 |
+| 怎麼用 | 建立實例時在 Create New 頁面掛載 | 在映像清單的 Snapshot 分類選取 |
+| 共用 | 多台實例可共用同一個 Datadrive；團隊用 Team Datadrive | 管理員可以 Share to Team |
+| 區域 | 在同一區域內使用 | 在同一區域開機 |
+
+原則：環境放本機硬碟並存成 Snapshot，資料和模型放 Datadrive。
+
+## 第 1 步：訂閱 Storage Space，在 Create New 掛載 Datadrive
+
+Datadrive 要先訂閱 Storage Space，而且只能在建立實例時掛載。先到 Storage Space 頁面訂閱，再用 Modify 給所在區域的 Datadrive 足夠的配額。接著在 Create New 頁面選 GPU、設定 Unit Qty，在 Mount Datadrive 按 Mount。對話框裡選所在區域的 Datadrive，權限維持 Read & write，然後開機。掛載路徑（Mount Path）是 `/datadrive`。
+
+容量從最大的檔案開始估。DeepSeek-R1 32B Q4 約 20 GB，DeepSeek-R1 70B Q4 約 43 GB（Ollama 參考值）。兩個都放就要約 63 GB，還沒算資料集和 checkpoint。
+
+![開 L40S 實例前，在 Create New 頁面掛載 Datadrive](../../img/artilce-images/58-01-create-new-datadrive.webp)
+
+## 第 2 步：讓模型直接下載到 Datadrive
+
+實例變成 Running 後，用 Access 分頁的資訊以 SSH 連線。把各工具的下載資料夾指到 Datadrive 的掛載路徑，新下載的檔案就會存到 Datadrive，而不是本機硬碟：
+
+```bash
+# Create New 會把 Datadrive 掛在 /datadrive
+export HF_HOME=/datadrive/huggingface   # 有用 Hugging Face 工具時才需要
+export OLLAMA_MODELS=/datadrive/ollama/models
+df -h /datadrive
+```
+
+`export` 只對目前的 shell 有效。在 Glows.ai 的 Ollama 映像裡，Ollama 是開機時由 `/usr/bin/glows_init.sh` 啟動的，不會讀 `~/.bashrc`。`HF_HOME` 可以照常加進 `~/.bashrc`，因為 Hugging Face 工具是在你的 shell 裡執行。Ollama 則有兩種做法：
+
+- **這次就要用**：停掉開機時啟動的 Ollama，帶著新路徑重新啟動，如下。
+- **以後每次開機都要用**：在 `/usr/bin/glows_init.sh` 的 `nohup ollama serve` 那行上面，加一行 `export OLLAMA_MODELS=/datadrive/ollama/models`，再把實例存成 Snapshot（第 3 步）。
+
+```bash
+pkill -f "ollama serve"
+export OLLAMA_MODELS=/datadrive/ollama/models
+nohup ollama serve > /tmp/ollama.log 2>&1 &
+ollama list   # 看得到 Datadrive 上的模型
+```
+
+**如果用的是別的映像、Ollama 以 systemd 服務運行**，請在服務的環境設定裡設定 `OLLAMA_MODELS`，並確認它對掛載的資料夾有寫入權限。
+
+## 第 3 步：把環境存成 Snapshot
+
+裝好套件、設好環境變數後，建立 Snapshot：到 My Instances，按實例那一列 Release 旁邊的選單，選 Take Snapshot。Snapshot 保存的是建立當下的內容，之後改了環境還想保留，就再建一個新的。下次在 Create New 頁面打開映像清單的 Snapshot 分類（在 Official、My Images 旁邊），選你的 Snapshot，新實例就會從同一個環境開始。
+
+![在 Create New 頁面的映像清單選取已存的 Snapshot](../../img/artilce-images/58-02-snapshot-image-select.webp)
+
+用 Snapshot 開機時，選同一區域、同一類型的機器。VM 的 Snapshot 要開 VM 機器，Container 的 Snapshot 要開 Container 機器。
+
+## 多台 GPU 實例和團隊成員共用儲存
+
+多台實例可以共用同一個 Datadrive。例如兩台 TW-04 的 L40S 可以讀同一份資料集，各自測試不同的超參數。
+
+團隊可以用 Team Datadrive 在同一區域共用資料。管理員可以把成員的 Snapshot「Share to Team」，讓大家從同一個環境開始。在 Permissions and Quota 裡，Instance Quota 和 Snapshot Quota 是每位成員各自的上限。
+
+### 釋放 GPU 後，隊友怎麼重跑？
+
+把區域、實例類型、共享 Snapshot 的名稱，以及有版本的資料集路徑（例如 `/team_data/eval/v2`）傳給隊友。
+
+在 Glows.ai Team，Owner 和管理員可以更新 `/team_data` 下的檔案。一般成員可以讀取，並把自己的 checkpoint 存到可寫入的位置，例如掛載的個人 Datadrive。
+
+## 用 SDK API 和 AutoDeploy 自動化
+
+如果用腳本開關實例，先到 Platform Setting 建立 SDK Token。建立實例時帶 `from_snap_id`，就會從 Snapshot 開機。實例變成 Running 後，從 `accesses` 讀取連線網址。工作結束時呼叫 `DELETE /instance` 釋放實例。
+
+推論服務可以用 AutoDeploy 從 Snapshot 部署。有請求時啟動實例，閒置超過設定時間就釋放；閒置時間可設 3–90 分鐘（預設 5 分鐘）。最多實例數可設 1–10 台。
+
+## 常見的坑和解法
+
+- **忘了掛 Datadrive。** Datadrive 只能在建立實例時掛載。釋放前先透過 SSH 用 `scp` 把需要的檔案複製回來，再到 Create New 頁面開一台掛好 Datadrive 的新實例。
+- **Datadrive 和 GPU 不在同一區域。** Datadrive 在同一區域內使用。Datadrive 在 TW-04，就選 TW-04 有的 GPU（L40S、RTX 6000 Ada 或 A100 SXM4）。H100 在 JP-01，資料要另外規劃，例如直接下載到它 500 GB 的本機硬碟。
+- **重開後套件不見了。** Snapshot 是在安裝套件之前建立的。每次改完想保留的環境，就再建一個新的 Snapshot。
+- **Snapshot 和機器類型不一致。** VM 的 Snapshot 開 VM 機器，Container 的 Snapshot 開 Container 機器。需要 Docker 的話，一開始就在 VM 上建環境。
+
+## 什麼情況不適合這個做法
+
+- **只跑一次、用內建資料。** 假設你在 LLaMA Board 用 Qwen2.5-0.5B-Instruct 這類小模型和內建的 alpaca_en_demo（1,000 筆）快速試一次 LoRA。要下載的東西很少，開一台什麼都不掛的實例比較簡單。
+- **經常換區域。** 如果每週都在 TW-04 的 L40S 和 JP-01 的 H100 之間切換，Datadrive 會留在原本的區域。改成每次把需要的資料和模型下載到實例的本機硬碟（單張 H100 有 500 GB）。
+
+## 怎麼選
+
+- **每次都要用的大型權重**（例如約 43 GB 的 DeepSeek-R1 70B Q4）：Datadrive。
+- **環境設定很花時間**（很多 pip 套件、自己編譯的元件）：Snapshot。
+- **兩者都要**：環境用 Snapshot，資料和模型用 Datadrive。適合要反覆開機的訓練和推論。
+- **團隊共用資料和環境**：Team Datadrive 加上 Share to Team。
+- **推論流量時有時無**：用 AutoDeploy 從 Snapshot 部署，閒置時間設在 3–90 分鐘之間。
+
+## 常見問題
+
+### 釋放實例會刪掉 Datadrive 裡的檔案嗎？
+不會。釋放清空的是實例的本機硬碟。Datadrive 裡的檔案還在，可以掛到你在同一區域建立的下一台實例。
+
+### 可以把 Datadrive 掛到已經在跑的實例上嗎？
+不行。Datadrive 只能在建立實例時掛載，所以要在 Create New 頁面掛上。如果忘了，先把檔案複製出來，再開一台掛好 Datadrive 的新實例。
+
+### 多台 GPU 實例可以用同一個 Datadrive 嗎？
+可以。同一區域的多台實例可以共用一個 Datadrive，團隊也可以用 Team Datadrive。
+
+### Snapshot 和 Datadrive 差在哪？
+Snapshot 保存建立當下的整個環境。Datadrive 放的是你持續寫入的資料和模型。需要同時保留環境和資料時，兩個一起用。
+
+### 持久化儲存要多少錢？
+Datadrive 要先訂閱 Storage Space。最新價格請看[定價頁](https://glows.ai/gpu-pricing)。
+
+## 下一步
+
+訂閱 Storage Space。到 Create New 頁面，在 TW-04 開一台 L40S，選 Ollama 0.32.15 映像並掛載 Datadrive。照第 2 步讓 Ollama 改用 `/datadrive/ollama/models`，執行 `ollama pull deepseek-r1:32b`（約 20 GB），然後釋放實例。接著在 TW-04 再開一台掛同一個 Datadrive 的 L40S，從第 3 步的 Snapshot 開機，或照第 2 步再重啟一次 Ollama。`ollama list` 會直接看到 deepseek-r1:32b，`ollama run deepseek-r1:32b` 不用重新下載就能啟動。我們實測第二台約 40 秒就回答了第一個問題。

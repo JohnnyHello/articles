@@ -1,0 +1,139 @@
+---
+id: "persistent_storage_for_cloud_gpu_instances_ja"
+title: "チームコラボレーション：GPU インスタンス解放後にデータとモデルを保持する方法"
+date: "2026-12-11 10:00"
+description: "Glows.ai の Datadrive と Snapshot を使い、クラウド GPU インスタンスを解放したあともモデルの重み、データセット、環境を残す方法を解説します。"
+tags: ["Datadrive", "Snapshot", "永続ストレージ", "クラウド GPU", "Blog"]
+meta_title: "チームコラボレーションに最適な GPU クラウド | 共有ストレージ"
+meta_description: "チームコラボレーションに最適な GPU クラウド — Glows.ai Team の共有 Snapshot と Team Datadrive で、GPU を解放したあとにチームメイトが作業を引き継ぐ方法を紹介します。"
+---
+
+# チームコラボレーション：GPU インスタンス解放後にデータとモデルを保持する方法
+
+今夜 GPU を解放し、明日チームメイトが同じ実験をやり直す必要があるとしたら、チームコラボレーションに最適な GPU クラウドはどれでしょうか。
+
+[Glows.ai Team](https://docs.glows.ai/docs/team) では、管理者がソフトウェア環境の Snapshot を共有し、モデルの重みとデータセットを Team Datadrive に置いておけます。チームメイトは同じリージョンで互換性のあるインスタンスを起動し、共有された Snapshot を選んで同じファイルをマウントするだけです。
+
+## クラウド GPU インスタンスの永続ストレージ：解放後もデータとモデルを残す方法
+
+Glows.ai のクラウド GPU インスタンスの永続ストレージは、2 つの機能で実現します。Datadrive はインスタンスを解放したあともデータセットとモデルの重みを保持します。Snapshot は環境全体を保存するため、新しいインスタンスを同じ設定から始められます。TW-04 では、L40S（48 GB）、RTX 6000 Ada（48 GB）、A100 SXM4（80 GB）などの GPU と組み合わせて使えます。ジョブが終わったらすぐにインスタンスを解放し、あとで同じリージョンで、何も再ダウンロードせずに作業を続けられます。
+
+インスタンスを解放することは、課金を止める方法でもあります。Glows.ai のインスタンスは秒単位で課金され、最低利用時間はなく、インスタンスが存在する間は課金が続きます。解放するとローカルディスクは消去されます。クラウド GPU インスタンスの永続ストレージを使えば、これを決まった手順にできます。DeepSeek-R1 70B Q4 は約 43 GB です（Ollama の参考サイズ）。一度 Datadrive にダウンロードしておけば、インスタンスを起動するたびにダウンロードし直さなくても、次の L40S や A100 でそのまま使えます。
+
+## インスタンスを解放すると消えるもの
+
+プラットフォームで Release をクリックすると、課金が止まり、ローカルディスクが消去されます。SDK API で `DELETE /instance` を呼び出しても、インスタンスは解放されます。ローカルディスクは 1 ユニットあたり、L40S が 200 GB、RTX 6000 Ada と A100 SXM4 が 100 GB、H100 1 枚が 500 GB です。Create New ページで Unit Qty を 2 にすると、L40S インスタンスは 400 GB になります。解放する前に SSH で `df -h` を実行し、ローカルディスクの使用量を確認しましょう。Datadrive に移すか、ダウンロードしておくべき量がわかります。
+
+Bind IP を割り当てた場合は、不要になったときに一緒に解放してください。Bind IP は取得した時点から解放するまで課金されます。
+
+## Datadrive と Snapshot：それぞれが保持するもの
+
+| | Datadrive | Snapshot |
+|---|---|---|
+| 向いているもの | データセット、モデルの重み、チェックポイント、出力 | インストール済みのパッケージ、Python 環境、設定ファイル |
+| 保持する内容 | 書き込んだファイル（何度解放しても残る） | Snapshot を作成した時点のインスタンス |
+| 使い方 | インスタンス作成時に Create New ページでマウント | イメージ一覧の Snapshot カテゴリから選択 |
+| 共有 | 複数のインスタンスで 1 つの Datadrive を共有でき、チームでは Team Datadrive を使用 | 管理者が Share to Team で共有 |
+| リージョン | 同じリージョン内で使用 | 同じリージョンで起動 |
+
+目安：環境はローカルディスクに置いて Snapshot として保存し、データとモデルは Datadrive に置きます。
+
+## ステップ 1：Storage Space を契約し、Create New で Datadrive をマウントする
+
+Datadrive を使うには Storage Space の契約が必要で、マウントできるのはインスタンスを作成するときだけです。まず Storage Space ページで契約し、Modify で使うリージョンの Datadrive に十分な容量を割り当てます。次に Create New ページで GPU を選び、Unit Qty を設定して、Mount Datadrive の Mount をクリックします。ダイアログでリージョンの Datadrive を選び、権限は Read & write のままにして起動します。マウントパス（Mount Path）は `/datadrive` です。
+
+容量は最も大きいファイルから見積もります。DeepSeek-R1 32B Q4 は約 20 GB、DeepSeek-R1 70B Q4 は約 43 GB です（Ollama の参考値）。両方を置くと、データセットとチェックポイントを除いても約 63 GB になります。
+
+![L40S インスタンスを起動する前に、Create New ページで Datadrive をマウントしている画面](../../img/artilce-images/58-01-create-new-datadrive.webp)
+
+## ステップ 2：モデルを Datadrive に直接ダウンロードする
+
+インスタンスが Running になったら、Access タブの情報を使って SSH で接続します。各ツールのダウンロード先を Datadrive のマウントパスに向けると、新しくダウンロードしたファイルはローカルディスクではなく Datadrive に保存されます。
+
+```bash
+# Create New mounts the Datadrive at /datadrive
+export HF_HOME=/datadrive/huggingface   # only if you use Hugging Face tools
+export OLLAMA_MODELS=/datadrive/ollama/models
+df -h /datadrive
+```
+
+`export` が効くのは今のシェルだけです。Glows.ai の Ollama イメージでは、Ollama は起動時に `/usr/bin/glows_init.sh` から立ち上がり、`~/.bashrc` は読みません。`HF_HOME` は、Hugging Face のツールをシェルから実行するので、これまでどおり `~/.bashrc` に書けます。Ollama には 2 つの方法があります。
+
+- **今すぐ使う場合**：起動時に立ち上がった Ollama を止め、新しいパスで起動し直します（下記）。
+- **毎回の起動で使う場合**：`/usr/bin/glows_init.sh` の `nohup ollama serve` の行の上に `export OLLAMA_MODELS=/datadrive/ollama/models` を追加し、インスタンスを Snapshot に保存します（ステップ 3）。
+
+```bash
+pkill -f "ollama serve"
+export OLLAMA_MODELS=/datadrive/ollama/models
+nohup ollama serve > /tmp/ollama.log 2>&1 &
+ollama list   # models on the Datadrive show up here
+```
+
+**別のイメージで Ollama を systemd サービスとして動かしている場合**は、サービスの環境設定で `OLLAMA_MODELS` を設定し、マウントしたフォルダーに書き込めることを確認してください。
+
+## ステップ 3：環境を Snapshot として保存する
+
+パッケージをインストールし、環境変数を設定したら、Snapshot を作成します。My Instances で、インスタンスの行の Release の横にあるメニューを開き、Take Snapshot を選びます。Snapshot はその時点のインスタンスを保存するため、あとで残したい変更をしたら、新しい Snapshot を作成し直します。次回は Create New ページのイメージ一覧で Snapshot カテゴリ（Official、My Images の隣）を開き、保存した Snapshot を選びます。新しいインスタンスは同じ環境から始まります。
+
+![Create New ページのイメージ一覧で、保存した Snapshot を選んでいる画面](../../img/artilce-images/58-02-snapshot-image-select.webp)
+
+Snapshot から起動するときは、同じリージョンで同じタイプのマシンを選びます。VM の Snapshot には VM のマシン、Container の Snapshot には Container のマシンが必要です。
+
+## GPU インスタンス間とチームメイトとのストレージ共有
+
+複数のインスタンスで同じ Datadrive を共有できます。たとえば、TW-04 の L40S インスタンス 2 台で同じデータセットを読み込み、それぞれ別のハイパーパラメーターを試せます。
+
+チームでは、Team Datadrive で同じリージョン内のデータを共有します。管理者はメンバーの Snapshot に Share to Team を使い、全員を同じ環境から始めさせることができます。Permissions and Quota の Instance Quota と Snapshot Quota は、メンバーごとの上限です。
+
+### GPU を解放したあと、チームメイトはどうやって実験をやり直せますか？
+
+リージョン、インスタンスのタイプ、共有 Snapshot の名前、そして `/team_data/eval/v2` のようなバージョン付きのデータセットのパスを伝えます。
+
+Glows.ai Team では、オーナーと管理者は `/team_data` 以下のファイルを更新できます。一般メンバーはそれを読み込み、自分のチェックポイントはマウントした個人用 Datadrive など、書き込み可能な場所に保存できます。
+
+## SDK API と Auto Deploy で自動化する
+
+スクリプトでインスタンスを起動・停止する場合は、まず Platform Setting で SDK Token を作成します。`from_snap_id` を指定してインスタンスを作成すると、Snapshot から起動します。インスタンスが Running になったら、`accesses` から接続 URL を読み取ります。ジョブが終わったら `DELETE /instance` を呼び出して解放します。
+
+推論には、Auto Deploy で Snapshot からデプロイできます。リクエストが来るとインスタンスを起動し、設定したアイドル時間（3〜90 分、デフォルト 5 分）が過ぎると解放します。最大インスタンス数は 1〜10 台で設定できます。
+
+## よくある落とし穴と対処法
+
+- **Datadrive をマウントし忘れた。** Datadrive をマウントできるのはインスタンス作成時だけです。解放する前に、SSH 経由で `scp` を使って必要なファイルをコピーしておきます。そのうえで、Create New ページで Datadrive をマウントした新しいインスタンスを作成します。
+- **Datadrive と GPU のリージョンが違う。** Datadrive は同じリージョン内で使います。Datadrive が TW-04 にある場合は、TW-04 で提供されている GPU（L40S、RTX 6000 Ada、A100 SXM4）を選びます。H100 は JP-01 で動くため、データは別に計画します。たとえば、500 GB のローカルディスクに直接ダウンロードします。
+- **再起動したらパッケージがない。** パッケージをインストールする前に Snapshot を作成していました。残したい環境の変更をするたびに、新しい Snapshot を作成してください。
+- **Snapshot とマシンのタイプが合わない。** VM の Snapshot は VM のマシンで、Container の Snapshot は Container のマシンで使います。Docker が必要な場合は、最初から VM で環境を作りましょう。
+
+## この方法が向いていないケース
+
+- **組み込みデータで 1 回だけ実行する。** たとえば、LLaMA Board で Qwen2.5-0.5B-Instruct のような小さなモデルと、組み込みの alpaca_en_demo データセット（1,000 行）を使って LoRA をさっと試す場合です。ダウンロードするものがほとんどないので、何もマウントしないインスタンスのほうが簡単です。
+- **リージョンを頻繁に変える。** TW-04 の L40S と JP-01 の H100 を毎週切り替える場合、Datadrive は元のリージョンに残ります。必要なデータとモデルは、その都度インスタンスのローカルディスク（H100 1 枚なら 500 GB）にダウンロードしてください。
+
+## どれを選ぶか
+
+- **毎回使う大きな重み**（例：約 43 GB の DeepSeek-R1 70B Q4）：Datadrive。
+- **環境の構築に時間がかかる**（pip パッケージが多い、独自ビルドがある）：Snapshot。
+- **両方**：環境は Snapshot、データとモデルは Datadrive。インスタンスを何度も起動する学習や推論に向いています。
+- **チームでデータと環境を共有する**：Team Datadrive と Share to Team。
+- **推論トラフィックの波が大きい**：Snapshot から Auto Deploy でデプロイし、アイドル時間を 3〜90 分の間で設定します。
+
+## よくある質問
+
+### インスタンスを解放すると Datadrive のファイルは消えますか？
+消えません。解放で消去されるのはインスタンスのローカルディスクです。Datadrive のファイルは残り、同じリージョンで次に作成するインスタンスにマウントできます。
+
+### 実行中のインスタンスに Datadrive をマウントできますか？
+できません。Datadrive をマウントできるのはインスタンス作成時だけなので、Create New ページでマウントしてください。忘れた場合は、ファイルをコピーしてから、Datadrive をマウントした新しいインスタンスを作成します。
+
+### 複数の GPU インスタンスで同じ Datadrive を使えますか？
+使えます。同じリージョンの複数のインスタンスで 1 つの Datadrive を共有でき、チームでは Team Datadrive を使えます。
+
+### Snapshot と Datadrive の違いは何ですか？
+Snapshot は作成した時点の環境全体を保存します。Datadrive には、書き込み続けるデータとモデルを置きます。環境とデータの両方を残したいときは、2 つを組み合わせて使います。
+
+### 永続ストレージの料金はいくらですか？
+Datadrive を使うには Storage Space の契約が必要です。最新の料金は[料金ページ](https://glows.ai/gpu-pricing)をご覧ください。
+
+## 次のステップ
+
+Storage Space を契約します。Create New ページで、Ollama 0.32.15 イメージを選び、Datadrive をマウントして TW-04 の L40S を起動します。ステップ 2 のとおり Ollama が `/datadrive/ollama/models` を使うようにし、`ollama pull deepseek-r1:32b`（約 20 GB）を実行したら、インスタンスを解放します。次に、同じ Datadrive をマウントして TW-04 で 2 台目の L40S を起動します。ステップ 3 の Snapshot から起動するか、ステップ 2 のとおり Ollama を起動し直してください。`ollama list` にすぐ deepseek-r1:32b が表示され、`ollama run deepseek-r1:32b` はモデルを再ダウンロードせずに起動します。実測では、2 台目は最初の質問に約 40 秒で回答しました。

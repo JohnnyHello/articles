@@ -1,0 +1,88 @@
+---
+id: "glows_ai_review_gpu_cloud_features_and_workload_fit_zh_tw"
+title: "Glows.ai 評測：GPU 雲端產品、功能與適用工作負載"
+date: "2026-12-09 13:49"
+description: "這篇 Glows.ai 評測介紹完整產品線，從 On-Demand Cloud、GPU 叢集，到 AutoDeploy、推論端點、Glows.ai Team 與 Datadrive，並說明哪一種適合你的 AI 工作負載。"
+tags: ["Glows.ai 評測", "雲端 GPU", "AI 訓練", "AI 推論", "GPU 雲端", "Blog"]
+meta_title: "Glows.ai 評測：GPU 雲端產品與適用工作負載 | Glows.ai"
+meta_description: "Glows.ai 評測 — 比較 On-Demand Cloud、GPU 叢集、AutoDeploy、推論端點、Glows.ai Team 與 Datadrive，選出適合你工作負載的產品。"
+---
+
+# Glows.ai 評測：GPU 雲端產品、功能與適用工作負載
+
+這篇 Glows.ai 評測介紹的是完整產品線，而不只是 GPU 清單。Glows.ai 是用於 AI 訓練與推論的 GPU 雲端，提供配備 L40S、A100 SXM4、H100 與 RTX 6000 Ada 的隨需 GPU 實例、適合大型訓練的叢集、推論端點、團隊工作區，以及存放資料集和模型的儲存空間。這篇由 Glows.ai 撰寫，所以重點是說明每個產品的用途，而不是替它打分數。
+
+建議的讀法：先在下表找到你的工作負載，再閱讀對應產品的段落。
+
+| 你的工作負載 | 建議先看的 Glows.ai 產品 |
+| --- | --- |
+| 試跑模型、微調，或執行短期訓練 | On-Demand Cloud |
+| 只在有請求時才提供模型服務 | AutoDeploy |
+| 不必預訂多年叢集，就能跑叢集規模的訓練 | Virtualized On-Demand Clusters |
+| 在自己完全掌控的獨占硬體上長期訓練 | Bare Metal Clusters |
+| 隨流量擴縮的正式 AI 端點 | Inference on Cloud |
+| 需要嚴格資料隔離的推論 | Inference on Dedicated Cloud |
+| 多人共用 GPU、資料與預算 | Glows.ai Team |
+| 釋放實例後仍要保留資料集、模型與應用程式資料 | Datadrive 與 Matrix0 |
+
+## On-Demand Cloud：自己啟動的 GPU 實例
+
+大多數專案從 On-Demand Cloud 開始。在 Create New 頁面選擇 GPU、設定 Unit Qty、選擇映像後啟動。每個 L40S 單位提供 48 GB GPU 記憶體、12 vCPU、80 GB RAM 與 200 GB 硬碟；A100 SXM4 與 H100 各提供 80 GB GPU 記憶體。運算按秒計費，沒有最低租用時間，釋放實例後就停止計費。
+
+LLaMA-Factory、vLLM、Ollama、ComfyUI、Open WebUI 等現成映像，讓你不必先安裝框架，就能開始微調或提供模型服務。實例分為 Container 和 VM 兩種，VM 提供完整的作業系統。專案要用 Docker 或 Docker Compose 時，請開 VM 並選擇 Ubuntu 24.04 Docker NV580 映像。
+
+有兩個功能能讓工作延續到下一次。Datadrive 會在實例釋放後保留資料集與模型權重，同一區域的多台實例可以共用。Snapshot 會保存整個軟體環境，讓下一台實例從相同設定開始。你也可以透過 SDK API，用自己的程式建立、查詢與釋放實例。
+
+## AutoDeploy：有工作時才讓 GPU 運行
+
+AutoDeploy 能把映像或 Snapshot 變成一個部署：有請求時啟動實例，閒置超過你設定的時間後釋放，可設定 3 到 90 分鐘（預設 5 分鐘）。實例數可設定 1 到 10 台，GPU 價格與一般實例相同。它適合展示、內部工具，以及流量不固定的服務，因為 GPU 只在需要回應時運行。
+
+## 叢集：一台機器不夠時
+
+**Virtualized On-Demand Clusters** 讓你不必預訂多年的叢集，就能執行叢集規模的工作。點幾下即可啟動，也能隨工作變化擴縮。平台會用備援運算資源替換不活躍或離線的節點，讓長時間的工作持續運行。
+
+**Bare Metal Clusters** 是為長期訓練與高運算量工作設計的獨占 GPU 叢集。你能完全掌控硬體、資料與營運，也能同時使用本地與雲端儲存擴充容量。
+
+兩者都可以先寫下模型、GPU 數量與時程，再[聯繫 Glows.ai 專家](mailto:hi@glows.ai)，規劃適合該工作負載的配置。
+
+## Inference on Cloud 與 Inference on Dedicated Cloud
+
+**Inference on Cloud** 把你的模型部署成 serverless 端點，運行在分布全球的 GPU 上。它會把每位使用者導向最近的節點，並依你定義的指標擴增或縮減 GPU 與 CPU。可以透過主控台或 API 設定。
+
+**Inference on Dedicated Cloud** 讓端點運行在專為你保留的隔離硬體上，資料與模型管道全程端對端加密。它適合受法規管制的產業，以及需要嚴格資料隔離的團隊，也能部署只供自己團隊使用的受保護端點。
+
+## Glows.ai Team：共用 GPU 的單一工作區
+
+Glows.ai Team 讓團隊在同一個地方管理 GPU、資料與預算。Owner 與管理員可以在 Permissions & Quota 選擇成員看得到的機器類型與映像，為每位成員分配 Credits，用 Share to Team 共享準備好的環境，並在 Billing → Admin View 依成員檢視花費。一般成員可讀取 Team Datadrive 中 /team_data 下的共用檔案，Owner 與管理員則可更新。方案請見 [Glows.ai Team 頁面](https://glows.ai/product/glows-ai-team)。
+
+## Datadrive 與 Matrix0：GPU 釋放後資料還在
+
+**Datadrive** 是存放資料集、模型權重與檢查點的持久性儲存。先訂閱 Storage Space，再於建立實例時在 Create New 頁面掛載 Datadrive。一個簡單的原則很好用：環境放在實例硬碟並存成 Snapshot，資料與模型放在 Datadrive。以 DeepSeek-R1 70B 為例，Ollama 的 Q4 版本約 43 GB（參考值）。存進 Datadrive 一次後，同一區域的下一台 L40S 或 A100 實例就能直接載入，不用重新下載。
+
+**Matrix0** 是給 AI 應用的 serverless 資料與運算執行環境，提供附 pgvector 的託管 PostgreSQL 資料庫，可以當作 RAG 的向量資料庫。Matrix0 目前是 Alpha 版，Alpha 期間資料庫不收費。它透過 Bind IP 連線，釋放實例後資料仍會保留。
+
+## 如何評估 Glows.ai 是否適合你的工作負載
+
+從一個你很熟悉的工作開始。先用 [AI Training Calculator](https://glows.ai/ai-training-calculator) 看看哪種 GPU 適合你的模型。接著開啟 Create New，用符合工作的映像啟動一台 L40S，例如用 LLaMA-Factory 做 LoRA 微調，實際跑一次。
+
+記錄設定時間、實際運行時間與費用。把輸出存到 Datadrive、把環境存成 Snapshot，再釋放實例。如果工作需要不只一台機器，或需要受保護的端點，就帶著這些數字去討論叢集或專用推論。
+
+## 讀者常問的問題
+
+### 這是獨立評測嗎？
+
+不是。這篇由 Glows.ai 撰寫，用來說明產品線，以及如何在產品之間做選擇。獨立的使用者心得請另外參考。
+
+### 應該先從哪個 Glows.ai 產品開始？
+
+大多數專案從 On-Demand Cloud 搭配現成映像開始。需要提供模型服務時，改用 AutoDeploy 或 Inference on Cloud；訓練規模超過一台機器時，再看 Virtualized On-Demand Clusters 或 Bare Metal Clusters。
+
+### Glows.ai 的 GPU 實例怎麼計費？
+
+GPU 實例按秒計費，沒有最低租用時間，直到你釋放實例為止。Datadrive 需要訂閱 Storage Space。目前價格請見 [GPU 價格頁面](https://glows.ai/gpu-pricing)。
+
+### 團隊可以在 Glows.ai 共用 GPU 和資料嗎？
+
+可以。Glows.ai Team 讓 Owner 與管理員控制成員能用哪些資源、分配 Credits、共享 Snapshot，並把共用資料放在 Team Datadrive。
+
+開啟 [Glows.ai 的 Create New](https://platform.glows.ai/)，選擇 L40S 搭配 LLaMA-Factory 映像，跑一次可以量化結果的微調工作。

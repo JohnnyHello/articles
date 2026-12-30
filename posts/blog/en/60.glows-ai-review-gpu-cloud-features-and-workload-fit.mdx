@@ -1,0 +1,88 @@
+---
+id: "glows_ai_review_gpu_cloud_features_and_workload_fit_en"
+title: "Glows.ai Review: GPU Cloud Products, Features and Workload Fit"
+date: "2026-12-09 13:49"
+description: "A Glows.ai review of the full product line, from On-Demand Cloud and GPU clusters to Auto Deploy, inference endpoints, Glows.ai Team and Datadrive, and which one fits your AI workload."
+tags: ["Glows.ai Review", "Cloud GPU", "AI Training", "AI Inference", "GPU Cloud", "Blog"]
+meta_title: "Glows.ai Review: GPU Cloud Products and Workload Fit | Glows.ai"
+meta_description: "Glows.ai review — Compare On-Demand Cloud, GPU clusters, Auto Deploy, inference endpoints, Glows.ai Team and Datadrive, and pick the product that fits your workload."
+---
+
+# Glows.ai Review: GPU Cloud Products, Features and Workload Fit
+
+This Glows.ai review walks through the whole product line, not just the GPU list. Glows.ai is a GPU cloud for AI training and inference. It offers on-demand GPU instances with L40S, A100 SXM4, H100 and RTX 6000 Ada GPUs, clusters for larger training jobs, inference endpoints, a team workspace, and storage for datasets and models. Glows.ai wrote this guide, so it explains what each product is for rather than giving it a score.
+
+The easiest way to use it: find your workload in the table, then read the section for that product.
+
+| Your workload | Glows.ai product to start with |
+| --- | --- |
+| Try a model, fine-tune it or run a short training job | On-Demand Cloud |
+| Serve a model only while requests arrive | Auto Deploy |
+| Run cluster-scale training without a multi-year reservation | Virtualized On-Demand Clusters |
+| Train for the long term on exclusive hardware you control | Bare Metal Clusters |
+| Run production AI endpoints that scale with traffic | Inference on Cloud |
+| Run inference that needs strict data isolation | Inference on Dedicated Cloud |
+| Share GPUs, data and budget across several people | Glows.ai Team |
+| Keep datasets, models and app data after an instance is released | Datadrive and Matrix0 |
+
+## On-Demand Cloud: GPU instances you launch yourself
+
+On-Demand Cloud is where most projects start. On the Create New page, you pick a GPU, set Unit Qty, choose an image and launch. Each L40S unit comes with 48 GB of GPU memory, 12 vCPUs, 80 GB of RAM and a 200 GB disk. The A100 SXM4 and H100 each come with 80 GB of GPU memory. Compute is billed per second with no minimum rental time, and billing stops when you release the instance.
+
+Ready images such as LLaMA-Factory, vLLM, Ollama, ComfyUI and Open WebUI let you begin a fine-tune or serve a model without installing the framework first. Instances run either as Containers or as VMs, and a VM gives you a full operating system. When your project runs with Docker or Docker Compose, choose a VM with the Ubuntu 24.04 Docker NV580 image.
+
+Two features keep your work between sessions. Datadrive holds datasets and model weights after an instance is released, and several instances in the same region can share it. A Snapshot saves the whole software environment, so your next instance starts from the same setup. You can also create, check and release instances from your own code with the SDK API.
+
+## Auto Deploy: run a GPU only while it has work
+
+Auto Deploy turns an image or a Snapshot into a deployment that starts an instance when a request arrives and releases it after an idle time you set, from 3 to 90 minutes (5 by default). You can allow between 1 and 10 instances, and the GPU price is the same as for a regular instance. It suits demos, internal tools and services with uneven traffic, because the GPU only runs while there is something to answer.
+
+## Clusters: when one machine is not enough
+
+**Virtualized On-Demand Clusters** let you run cluster workloads without reserving a multi-year cluster. You launch them with a few clicks and scale them as the job changes. The platform replaces inactive or offline nodes with reserve compute, so a long job can keep running.
+
+**Bare Metal Clusters** are exclusive GPU clusters for long-term training and compute-heavy work. You get full control over the hardware, data and operations, and you can expand storage with both local and cloud storage.
+
+For either option, write down the model, the number of GPUs and the schedule, then [connect with a Glows.ai expert](mailto:hi@glows.ai) to plan a configuration for that workload.
+
+## Inference on Cloud and Inference on Dedicated Cloud
+
+**Inference on Cloud** deploys your model as a serverless endpoint on globally distributed GPUs. It routes each user to the nearest location and scales GPUs and CPUs up or down based on the metrics you define. You configure it from the console or the API.
+
+**Inference on Dedicated Cloud** runs your endpoint on isolated hardware reserved for you, with end-to-end encryption for your data and model pipelines. It is designed for regulated industries and teams that need strict data isolation, and it lets you deploy protected endpoints for your own team.
+
+## Glows.ai Team: one workspace for shared GPUs
+
+Glows.ai Team gives a group one place to manage GPUs, data and budget. Owners and admins use Permissions & Quota to choose which machine types and images members can see. They can assign credits to each member, share a prepared environment with Share to Team and review spending by member in Billing → Admin View. Regular members can read shared files on Team Datadrive under /team_data, while owners and admins can update them. See the plans on the [Glows.ai Team page](https://glows.ai/product/glows-ai-team).
+
+## Datadrive and Matrix0: keep data after the GPU is gone
+
+**Datadrive** is persistent storage for datasets, model weights and checkpoints. Subscribe to Storage Space, then mount a Datadrive on the Create New page when you create an instance. A simple rule works well: keep the environment on the instance disk and save it as a Snapshot, and keep data and models on Datadrive. DeepSeek-R1 70B, for example, is about 43 GB in Ollama’s Q4 build (reference size). Store it on Datadrive once, and your next L40S or A100 instance in the same region can load it without downloading it again.
+
+**Matrix0** is a serverless data and compute runtime for AI apps. It provides a managed PostgreSQL database with pgvector, which you can use as a vector store for RAG. Matrix0 is in Alpha, and the database is free during the Alpha period. It connects through a Bind IP, and its data stays in place when you release an instance.
+
+## How to evaluate Glows.ai for your workload
+
+Start with one job you already know well. Use the [AI Training Calculator](https://glows.ai/ai-training-calculator) to see which GPU fits your model. Then open Create New, launch an L40S with the image that matches the job, such as LLaMA-Factory for a LoRA fine-tune, and run it once.
+
+Record the setup time, the useful runtime and the cost. Save the outputs to Datadrive, save the environment as a Snapshot and release the instance. If the job needs more than one machine or a protected endpoint, bring those numbers to a conversation about clusters or dedicated inference.
+
+## Questions readers ask
+
+### Is this an independent review?
+
+No. Glows.ai wrote it to explain the product line and how to choose between products. Look for independent user experiences separately.
+
+### Which Glows.ai product should I start with?
+
+Most projects start with On-Demand Cloud and a ready image. Move to Auto Deploy or Inference on Cloud when you need to serve a model, and to Virtualized On-Demand Clusters or Bare Metal Clusters when training outgrows one machine.
+
+### How does Glows.ai bill GPU instances?
+
+GPU instances are billed per second, with no minimum rental time, until you release them. Datadrive requires a Storage Space subscription. Current prices are on the [GPU pricing page](https://glows.ai/gpu-pricing).
+
+### Can a team share GPUs and data on Glows.ai?
+
+Yes. Glows.ai Team lets owners and admins control which resources members can use, assign credits, share Snapshots and keep shared data on Team Datadrive.
+
+Open [Create New on Glows.ai](https://platform.glows.ai/), choose an L40S with the LLaMA-Factory image, and run one fine-tuning job you can measure.

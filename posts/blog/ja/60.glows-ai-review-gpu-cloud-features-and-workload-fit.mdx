@@ -1,0 +1,88 @@
+---
+id: "glows_ai_review_gpu_cloud_features_and_workload_fit_ja"
+title: "Glows.ai レビュー：GPU クラウドの製品、機能、向いているワークロード"
+date: "2026-12-09 13:49"
+description: "On-Demand Cloud と GPU クラスターから、Auto Deploy、推論エンドポイント、Glows.ai Team、Datadrive まで、Glows.ai の製品ラインを紹介し、どれがあなたの AI ワークロードに合うかを解説するレビューです。"
+tags: ["Glows.ai レビュー", "クラウド GPU", "AI 学習", "AI 推論", "GPU クラウド", "Blog"]
+meta_title: "Glows.ai レビュー：GPU クラウドの製品と向いているワークロード | Glows.ai"
+meta_description: "Glows.ai レビュー — On-Demand Cloud、GPU クラスター、Auto Deploy、推論エンドポイント、Glows.ai Team、Datadrive を比較し、ワークロードに合う製品を選びましょう。"
+---
+
+# Glows.ai レビュー：GPU クラウドの製品、機能、向いているワークロード
+
+この Glows.ai レビューでは、GPU の一覧だけでなく、製品ライン全体を紹介します。Glows.ai は AI の学習と推論のための GPU クラウドです。L40S、A100 SXM4、H100、RTX 6000 Ada を搭載したオンデマンドの GPU インスタンス、大規模な学習向けのクラスター、推論エンドポイント、チーム用ワークスペース、データセットやモデルを保存するストレージを提供しています。このガイドは Glows.ai が書いたものなので、各製品に点数をつけるのではなく、何に使う製品なのかを説明します。
+
+おすすめの読み方：まず表で自分のワークロードを探し、その製品のセクションを読んでください。
+
+| あなたのワークロード | まず使う Glows.ai の製品 |
+| --- | --- |
+| モデルを試す、ファインチューニングする、短い学習ジョブを実行する | On-Demand Cloud |
+| リクエストが来ている間だけモデルを提供する | Auto Deploy |
+| 複数年の予約なしで、クラスター規模の学習を実行する | Virtualized On-Demand Clusters |
+| 自分で管理できる専有ハードウェアで長期間学習する | Bare Metal Clusters |
+| トラフィックに合わせてスケールする本番の AI エンドポイントを運用する | Inference on Cloud |
+| 厳格なデータ分離が必要な推論を実行する | Inference on Dedicated Cloud |
+| 複数人で GPU、データ、予算を共有する | Glows.ai Team |
+| インスタンスを解放したあともデータセット、モデル、アプリのデータを残す | Datadrive と Matrix0 |
+
+## On-Demand Cloud：自分で起動する GPU インスタンス
+
+ほとんどのプロジェクトは On-Demand Cloud から始まります。Create New ページで GPU を選び、Unit Qty を設定し、イメージを選んで起動します。L40S は 1 ユニットあたり GPU メモリ 48 GB、12 vCPU、RAM 80 GB、ディスク 200 GB です。A100 SXM4 と H100 はそれぞれ 80 GB の GPU メモリを搭載しています。計算リソースは秒単位で課金され、最低利用時間はなく、インスタンスを解放すると課金が止まります。
+
+LLaMA-Factory、vLLM、Ollama、ComfyUI、Open WebUI などの既製イメージを使えば、フレームワークをインストールしなくても、ファインチューニングやモデルの提供を始められます。インスタンスは Container か VM のどちらかで動き、VM では OS 全体を使えます。プロジェクトで Docker や Docker Compose を使う場合は、VM で Ubuntu 24.04 Docker NV580 イメージを選びます。
+
+セッションをまたいで作業を残すための機能が 2 つあります。Datadrive は、インスタンスを解放したあともデータセットとモデルの重みを保持し、同じリージョンの複数のインスタンスで共有できます。Snapshot はソフトウェア環境全体を保存するため、次のインスタンスを同じ設定から始められます。SDK API を使えば、自分のコードからインスタンスを作成、確認、解放することもできます。
+
+## Auto Deploy：仕事があるときだけ GPU を動かす
+
+Auto Deploy は、イメージや Snapshot をデプロイに変えます。リクエストが来るとインスタンスを起動し、設定したアイドル時間（3〜90 分、デフォルト 5 分）が過ぎると解放します。インスタンス数は 1〜10 台で設定でき、GPU の価格は通常のインスタンスと同じです。応答すべきリクエストがあるときだけ GPU が動くので、デモ、社内ツール、トラフィックの波が大きいサービスに向いています。
+
+## クラスター：マシン 1 台では足りないとき
+
+**Virtualized On-Demand Clusters** を使えば、複数年のクラスターを予約しなくても、クラスター規模のワークロードを実行できます。数クリックで起動でき、ジョブの変化に合わせてスケールできます。プラットフォームが非アクティブまたはオフラインのノードを予備の計算リソースと入れ替えるので、長時間のジョブも動き続けられます。
+
+**Bare Metal Clusters** は、長期間の学習や計算量の多い作業のための専有 GPU クラスターです。ハードウェア、データ、運用を完全に管理でき、ローカルストレージとクラウドストレージの両方で容量を拡張できます。
+
+どちらの場合も、モデル、GPU の数、スケジュールを書き出してから、[Glows.ai の専門家に相談](mailto:hi@glows.ai)して、そのワークロードに合う構成を計画しましょう。
+
+## Inference on Cloud と Inference on Dedicated Cloud
+
+**Inference on Cloud** は、モデルを世界中に分散した GPU 上のサーバーレスエンドポイントとしてデプロイします。各ユーザーを最も近い拠点に振り分け、定義した指標に合わせて GPU と CPU をスケールアップ・ダウンします。設定はコンソールか API から行います。
+
+**Inference on Dedicated Cloud** は、あなた専用に確保された分離ハードウェアでエンドポイントを動かし、データとモデルのパイプラインをエンドツーエンドで暗号化します。規制の厳しい業界や、厳格なデータ分離が必要なチーム向けに設計されており、自分のチーム専用の保護されたエンドポイントもデプロイできます。
+
+## Glows.ai Team：GPU を共有するための 1 つのワークスペース
+
+Glows.ai Team を使うと、グループで GPU、データ、予算を 1 か所で管理できます。オーナーと管理者は Permissions & Quota で、メンバーに表示するマシンタイプとイメージを選べます。メンバーごとにクレジットを割り当て、Share to Team で準備した環境を共有し、Billing → Admin View でメンバー別の支出を確認できます。一般メンバーは Team Datadrive の /team_data にある共有ファイルを読み込め、オーナーと管理者はそれを更新できます。プランは [Glows.ai Team のページ](https://glows.ai/product/glows-ai-team)をご覧ください。
+
+## Datadrive と Matrix0：GPU を解放してもデータを残す
+
+**Datadrive** は、データセット、モデルの重み、チェックポイントのための永続ストレージです。Storage Space を契約し、インスタンスを作成するときに Create New ページで Datadrive をマウントします。環境はインスタンスのディスクに置いて Snapshot として保存し、データとモデルは Datadrive に置く、というシンプルなルールが役立ちます。たとえば DeepSeek-R1 70B は、Ollama の Q4 版で約 43 GB です（参考サイズ）。一度 Datadrive に保存すれば、同じリージョンの次の L40S や A100 インスタンスで、再ダウンロードせずに読み込めます。
+
+**Matrix0** は、AI アプリのためのサーバーレスなデータ・計算ランタイムです。pgvector 付きのマネージド PostgreSQL データベースを提供しており、RAG のベクトルストアとして使えます。Matrix0 は現在 Alpha 版で、Alpha 期間中はデータベースが無料です。Bind IP を通じて接続し、インスタンスを解放してもデータは残ります。
+
+## ワークロードに合うかどうか Glows.ai を評価する方法
+
+まずはよく知っているジョブを 1 つ選びます。[AI Training Calculator](https://glows.ai/ai-training-calculator) で、モデルに合う GPU を確認しましょう。次に Create New を開き、LoRA ファインチューニングなら LLaMA-Factory のように、ジョブに合うイメージで L40S を起動して 1 回実行します。
+
+セットアップ時間、実際の実行時間、コストを記録します。出力を Datadrive に、環境を Snapshot に保存してから、インスタンスを解放します。ジョブに複数のマシンや保護されたエンドポイントが必要なら、その数字を持ってクラスターや専用推論について相談しましょう。
+
+## 読者からよくある質問
+
+### これは独立したレビューですか？
+
+いいえ。製品ラインと、製品の選び方を説明するために Glows.ai が書いたものです。独立したユーザーの体験談は別途ご確認ください。
+
+### どの Glows.ai 製品から始めればよいですか？
+
+ほとんどのプロジェクトは、On-Demand Cloud と既製イメージから始まります。モデルを提供する必要が出てきたら Auto Deploy や Inference on Cloud に、学習がマシン 1 台に収まらなくなったら Virtualized On-Demand Clusters や Bare Metal Clusters に移ります。
+
+### Glows.ai の GPU インスタンスはどのように課金されますか？
+
+GPU インスタンスは、解放するまで秒単位で課金され、最低利用時間はありません。Datadrive を使うには Storage Space の契約が必要です。最新の料金は [GPU 料金ページ](https://glows.ai/gpu-pricing)をご覧ください。
+
+### チームで Glows.ai の GPU とデータを共有できますか？
+
+できます。Glows.ai Team では、オーナーと管理者がメンバーの使えるリソースを管理し、クレジットを割り当て、Snapshot を共有し、共有データを Team Datadrive に置けます。
+
+[Glows.ai の Create New](https://platform.glows.ai/) を開き、L40S と LLaMA-Factory イメージを選んで、結果を測定できるファインチューニングジョブを 1 つ実行してみましょう。
